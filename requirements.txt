@@ -1,0 +1,7 @@
+Flask>=3.1,<4.0
+Flask-SocketIO>=5.5,<6.0
+Flask-SQLAlchemy>=3.1,<4.0
+SQLAlchemy>=2.0,<3.0
+pytest>=8.0,<10.0
+# NOTE: Flask-SocketIO/python-socketio no longer serve /socket.io/socket.io.js;
+# the browser client (socket.io-client 4.8.1) is vendored at static/js/socket.io.js.

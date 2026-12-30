@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}Player Session Expired — Typing Race Arena{% endblock %}
+{% block content %}
+<section class="page-heading compact">
+  <span class="section-label">SESSION ENDED</span>
+  <h1>YOUR PLAYER <em>SESSION EXPIRED.</em></h1>
+  <p>This browser no longer has the session created when you registered. Register again in this browser, then ask the admin to assign and start your heat.</p>
+  <a class="button primary" href="{{ url_for('register') }}">REGISTER AGAIN</a>
+  <a class="button secondary" href="{{ url_for('index') }}">BACK TO HOME</a>
+</section>
+{% endblock %}

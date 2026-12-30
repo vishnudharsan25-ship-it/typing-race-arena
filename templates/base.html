@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d1d"><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏎️</text></svg>"><title>{% block title %}Typing Race Arena{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/arena.css') }}?v=20261229-3">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+<header class="topbar"><a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">TR</span><span>TYPING<span class="brand-accent"> RACE</span><small>ARENA / 2026</small></span></a>
+<nav><a href="{{ url_for('index') }}#rules">Rules</a><a href="{{ url_for('leaderboard') }}">Leaderboard</a><a href="{{ url_for('winners') }}">Winners</a><a href="{{ url_for('admin_login_page') }}" class="nav-admin">Admin ↗</a></nav></header>
+<main class="page-wrap">
+{% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="flash-stack">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+{% block content %}{% endblock %}
+</main>
+<footer class="site-footer"><span>ASSOCIATION CHAMPIONSHIP 2026</span><span>PLAY FAIR · TYPE FAST · RACE CLEAN</span></footer>
+<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>{% block scripts %}{% endblock %}
+</body></html>
