@@ -5,7 +5,7 @@ import time
 import pytest
 
 from extensions import db, socketio
-from models import McqAttempt, Player, PlayerScore, RaceRound, TypingAttempt
+from models import McqAttempt, Player, PlayerScore, RaceRound, Tournament, TypingAttempt
 
 
 def _register(app, name, car="neon"):
@@ -153,6 +153,28 @@ def test_start_round_without_selection_starts_newest_waiting(app):
     with app.app_context():
         race = RaceRound.query.first()
         assert race.status == "countdown"
+
+
+def test_new_tournament_does_not_orphan_registered_players(app):
+    # Regression (live Render report): clicking NEW TOURNAMENT after a player
+    # registered used to create a new tournament row, hiding that player from
+    # the admin roster. It must now be refused while players exist.
+    _register(app, "KeepMeTester")
+    admin = _admin_client(app)
+    resp = admin.post("/api/admin/action", json={"action": "create_tournament", "mode": "quick"})
+    assert resp.status_code == 409, resp.get_json()
+    public = admin.get("/api/public-state").get_json()
+    assert [p["name"] for p in public["participants"]] == ["KeepMeTester"]
+    assert public["participant_count"] == 1
+
+
+def test_new_tournament_reuses_empty_tournament(app):
+    admin = _admin_client(app)
+    assert admin.post("/api/admin/action", json={"action": "create_tournament", "mode": "quick"}).status_code == 200
+    assert admin.post("/api/admin/action", json={"action": "create_tournament", "mode": "championship"}).status_code == 200
+    with app.app_context():
+        assert Tournament.query.count() == 1
+        assert Tournament.query.first().mode == "championship"
 
 
 def test_full_race_typing_mcq_penalties_and_performance(app):

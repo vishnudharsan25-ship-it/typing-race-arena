@@ -16,7 +16,7 @@
       document.getElementById('admin-count').textContent = state.participant_count;
       document.getElementById('admin-connected').textContent = state.participants.filter(p => p.connected).length;
       document.getElementById('admin-status').textContent = state.tournament.status.toUpperCase();
-      document.getElementById('admin-roster-list').innerHTML = state.participants.map(p => `<div class="roster-row"><i class="presence-dot ${p.connected ? 'online' : ''}"></i><b>${escape(p.name)}</b><small>${escape(p.car.toUpperCase())} · ${p.connected ? 'ONLINE' : 'OFFLINE'}</small></div>`).join('') || '<p class="micro-note">No participants registered.</p>';
+      document.getElementById('admin-roster-list').innerHTML = state.participants.map(p => `<div class="roster-row"><i class="presence-dot ${p.connected ? 'online' : ''}"></i><b>${escape(p.name)}</b><small>${escape(p.car.toUpperCase())} · ${p.connected ? 'ONLINE' : 'OFFLINE'}</small></div>`).join('') || (state.other_participant_count ? '<p class="micro-note">⚠ ' + state.other_participant_count + ' player(s) exist in a previous tournament — use RESET TOURNAMENT to clear them, then re-register.</p>' : '<p class="micro-note">No participants registered.</p>');
       const rounds = state.groups.map(g => ({ group: g, round: g.round })).filter(x => x.round);
       const selected = roundSelect.value;
       roundSelect.innerHTML = '<option value="">Choose an available round…</option>' + rounds.map(({group, round}) => `<option value="${round.id}">${escape(group.stage.toUpperCase())} · HEAT ${group.group_number} · ${round.status.toUpperCase()} · #${round.id}</option>`).join('');

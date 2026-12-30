@@ -39,7 +39,10 @@ def _active_tournament():
     if tournament is None:
         tournament = Tournament(name="Association Championship 2026", mode="quick")
         db.session.add(tournament)
-        db.session.flush()
+        # Commit immediately so the tournament id is stable across requests
+        # (a flush-only row is rolled back at request teardown, which made
+        # the "active" tournament appear/disappear between admin and players).
+        db.session.commit()
     return tournament
 
 
@@ -317,8 +320,10 @@ def create_app(test_config=None):
                            "timer_seconds": race_round.timer_seconds, "results": rank_results([_score_data(x, include_attempts=False) for x in score_rows])} if race_round else None),
             })
         players = Player.query.filter_by(tournament_id=tournament.id).order_by(Player.created_at).all()
+        other_count = Player.query.filter(Player.tournament_id != tournament.id).count()
         return jsonify({"tournament": {"id": tournament.id, "name": tournament.name, "mode": tournament.mode, "status": tournament.status, "registration_open": tournament.registration_open, "announcement": tournament.announcement},
-                        "participant_count": len(players), "participants": [{"name": p.name, "car": p.car, "connected": p.connected} for p in players], "groups": result_groups})
+                        "participant_count": len(players), "participants": [{"name": p.name, "car": p.car, "connected": p.connected} for p in players],
+                        "other_participant_count": other_count, "groups": result_groups})
 
     @app.get("/api/player-state/<int:group_id>")
     def player_state(group_id):
@@ -369,8 +374,18 @@ def create_app(test_config=None):
             mode = payload.get("mode", "quick")
             if mode not in {"quick", "championship"}:
                 return {"error": "Invalid tournament mode."}, 400
-            tournament = Tournament(name="Association Championship 2026", mode=mode, status="registration", registration_open=True)
-            db.session.add(tournament)
+            # Never orphan registered players: previously this inserted a NEW
+            # tournament row, after which the admin roster (filtered to the
+            # newest tournament) appeared empty while players existed.
+            has_players = Player.query.filter_by(tournament_id=tournament.id).count()
+            has_groups = RaceGroup.query.filter_by(tournament_id=tournament.id).count()
+            if has_players or has_groups:
+                return {"error": "This tournament already has registered players, so it cannot be replaced. Keep using it, or use RESET TOURNAMENT (danger zone) to clear everything first."}, 409
+            tournament.name = "Association Championship 2026"
+            tournament.mode = mode
+            tournament.status = "registration"
+            tournament.registration_open = True
+            tournament.announcement = ""
         elif action == "announce":
             tournament.announcement = str(payload.get("message", ""))[:500]
         elif action in {"create_groups", "start_practice"}:
