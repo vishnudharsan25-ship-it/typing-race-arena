@@ -771,6 +771,14 @@ def create_app(test_config=None):
             return jsonify({"error": "Authentication required."}), 401
         return render_template("session_expired.html"), 401
 
+    @app.after_request
+    def _no_store_dynamic(response):
+        # Admin/race pages and live-state APIs must never be served from a
+        # stale browser/proxy cache (symptom: roster stuck at an old count).
+        if "text/html" in response.content_type or request.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     return app
 
 

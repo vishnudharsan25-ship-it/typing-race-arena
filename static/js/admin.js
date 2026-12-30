@@ -13,10 +13,12 @@
       const response = await fetch('/api/public-state', { cache: 'no-store' });
       if (!response.ok) { if (response.status === 401) location.href = '/admin/login'; return; }
       const state = await response.json();
+      const connectionEl = document.getElementById('admin-connection');
+      if (connectionEl) connectionEl.textContent = `● LIVE on ${location.host} · updated ${new Date().toLocaleTimeString()} · ${state.participant_count} player(s) registered on THIS server`;
       document.getElementById('admin-count').textContent = state.participant_count;
       document.getElementById('admin-connected').textContent = state.participants.filter(p => p.connected).length;
       document.getElementById('admin-status').textContent = state.tournament.status.toUpperCase();
-      document.getElementById('admin-roster-list').innerHTML = state.participants.map(p => `<div class="roster-row"><i class="presence-dot ${p.connected ? 'online' : ''}"></i><b>${escape(p.name)}</b><small>${escape(p.car.toUpperCase())} · ${p.connected ? 'ONLINE' : 'OFFLINE'}</small></div>`).join('') || (state.other_participant_count ? '<p class="micro-note">⚠ ' + state.other_participant_count + ' player(s) exist in a previous tournament — use RESET TOURNAMENT to clear them, then re-register.</p>' : '<p class="micro-note">No participants registered.</p>');
+      document.getElementById('admin-roster-list').innerHTML = state.participants.map(p => `<div class="roster-row"><i class="presence-dot ${p.connected ? 'online' : ''}"></i><b>${escape(p.name)}</b><small>${escape(p.car.toUpperCase())} · ${p.connected ? 'ONLINE' : 'OFFLINE'}</small></div>`).join('') || (state.other_participant_count ? '<p class="micro-note">⚠ ' + state.other_participant_count + ' player(s) exist in a previous tournament — use RESET TOURNAMENT to clear them, then re-register.</p>' : '<p class="micro-note">No participants registered on ' + location.origin + ' yet. Share THIS exact link with players — registrations on a different address (e.g. localhost:5000 or a tunnel link) go to a different database and will not appear here.</p>');
       const rounds = state.groups.map(g => ({ group: g, round: g.round })).filter(x => x.round);
       const selected = roundSelect.value;
       roundSelect.innerHTML = '<option value="">Choose an available round…</option>' + rounds.map(({group, round}) => `<option value="${round.id}">${escape(group.stage.toUpperCase())} · HEAT ${group.group_number} · ${round.status.toUpperCase()} · #${round.id}</option>`).join('');
@@ -35,7 +37,11 @@
       }
       const results = rounds.flatMap(({group, round}) => (round.results || []).map(r => ({...r, stage: group.stage, group_number: group.group_number, round_status: round.status}))).sort((a,b) => Number(a.completed !== b.completed) ? (a.completed ? -1 : 1) : a.mistake_count - b.mistake_count || (a.completion_ms ?? Infinity) - (b.completion_ms ?? Infinity) || b.accuracy - a.accuracy || b.wpm - a.wpm);
       document.getElementById('admin-performance-body').innerHTML = results.map((r, index) => `<tr><td>#${index + 1}</td><td>${escape(r.name)}</td><td>${escape(r.stage.toUpperCase())} / ${r.group_number}</td><td>${r.completed ? 'FINISHED' : (r.round_status === 'ended' ? 'INCOMPLETE' : 'RACING')}</td><td>${r.correct_count || 0} ✓ / ${r.mistake_count || 0} ✗</td><td>${r.mcq_correct_count || 0} ✓ / ${r.mcq_wrong_count || 0} ✗</td><td>${r.completion_ms == null ? '—' : formatTime(r.completion_ms)}</td><td>${Number(r.accuracy).toFixed(1)}%</td><td>${Number(r.wpm).toFixed(1)}</td><td>${r.score}</td></tr>`).join('') || '<tr><td colspan="10">No heats have been created.</td></tr>';
-    } catch (_) { notify('Unable to refresh server state.', true); }
+    } catch (_) {
+      const connectionEl = document.getElementById('admin-connection');
+      if (connectionEl) connectionEl.textContent = `⚠ Could not reach the server at ${location.host} — retrying automatically. Players must register using THIS exact link: ${location.origin}`;
+      notify('Unable to refresh server state.', true);
+    }
   }
   async function act(action, button) {
     const payload = { action };
@@ -79,5 +85,6 @@
     try { const response = await fetch('/api/admin/action', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reset_tournament',confirm:'RESET'})}); const data = await response.json(); if (!response.ok) notify(data.error || 'Reset failed.', true); else { notify('Tournament reset.'); await refresh(); } } catch (_) { notify('Reset failed.', true); }
   });
   document.getElementById('cancel-reset').addEventListener('click', () => { pendingReset = false; resetModal.classList.add('hidden'); });
+  document.getElementById('admin-refresh')?.addEventListener('click', () => refresh());
   refresh(); window.setInterval(refresh, 2500);
 })();
