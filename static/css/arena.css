@@ -40,3 +40,30 @@
 .typing-hint{margin-top:8px;color:var(--muted);font-size:12px;line-height:1.4}
 .completed-message{background:linear-gradient(135deg,rgba(255,209,102,.22),rgba(16,54,47,.9));border:1px solid rgba(255,209,102,.6);color:#ffe9a8;font-size:13px;text-align:center}
 @media(max-width:700px){.stadium-sky{height:72px}.floodlight{width:70px;height:70px}.track-wrap.stadium .track-finish{right:120px}.paragraph-strip .word-chip{font-size:14px}.live-word{font-size:22px}}
+
+/* === Winners ceremony + party blast === */
+.winners-overlay{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,6,16,.78);backdrop-filter:blur(5px);overflow:hidden}
+.winners-overlay.hidden{display:none!important}
+.winners-card{position:relative;z-index:2;width:min(760px,100%);padding:28px 26px 24px;text-align:center;background:linear-gradient(180deg,#1b2742,#0d1526);border:2px solid rgba(255,209,102,.65);border-radius:14px;box-shadow:0 0 60px rgba(255,209,102,.35),0 24px 60px rgba(0,0,0,.6);animation:winnerRise .6s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes winnerRise{from{transform:translateY(36px) scale(.94);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+.winners-card h2{font:800 clamp(26px,4.4vw,42px) var(--font-display);letter-spacing:.02em;margin:10px 0 18px}
+.winners-card h2 em{font-style:normal;color:var(--cyan)}
+.winners-podium{display:flex;gap:14px;justify-content:center;align-items:flex-end;margin-bottom:14px}
+.winner-card{flex:1;max-width:220px;padding:16px 12px 14px;border-radius:10px;background:#101a30;border:1px solid rgba(136,166,220,.25);animation:podiumBounce 1.6s ease-in-out infinite alternate}
+.winner-card.rank-1{min-height:196px;border-color:rgba(255,209,102,.8);background:linear-gradient(180deg,rgba(255,209,102,.22),#101a30 70%);box-shadow:0 0 34px rgba(255,209,102,.35)}
+.winner-card.rank-2{min-height:164px;border-color:rgba(210,222,245,.55)}
+.winner-card.rank-3{min-height:138px;border-color:rgba(255,154,92,.55)}
+.winner-card.is-me{outline:2px solid var(--cyan);outline-offset:2px}
+@keyframes podiumBounce{from{transform:translateY(0)}to{transform:translateY(-5px)}}
+.winner-medal{font-size:44px;line-height:1}
+.winner-place{margin:6px 0 4px;font:800 11px var(--font-display);letter-spacing:.18em;color:var(--muted)}
+.winner-card b{display:block;font-size:19px;margin:4px 0 6px;color:#fff;word-break:break-word}
+.winner-card small{color:var(--muted);font-size:12.5px;line-height:1.5}
+.winners-empty{color:var(--muted);font-size:16px;padding:18px 0}
+.winners-note{color:#ffe9a8;font-weight:700;margin:0 0 16px}
+.confetti-piece{position:absolute;top:-16px;width:9px;height:15px;border-radius:2px;opacity:.95;animation-name:confettiFall;animation-timing-function:linear;animation-iteration-count:infinite;z-index:1}
+@keyframes confettiFall{0%{transform:translateY(0) rotate(0deg)}100%{transform:translateY(108vh) rotate(680deg)}}
+#stadium-track.party-mode .floodlight{animation:partyFlash .5s steps(2) infinite}
+#stadium-track.party-mode .crowd{animation-duration:.45s}
+@keyframes partyFlash{0%{filter:brightness(1.5) hue-rotate(0deg)}50%{filter:brightness(2) hue-rotate(140deg)}100%{filter:brightness(1.5) hue-rotate(280deg)}}
+@media(max-width:700px){.winners-podium{flex-direction:column;align-items:stretch}.winner-card{max-width:none;min-height:0!important}.winner-medal{font-size:32px}}

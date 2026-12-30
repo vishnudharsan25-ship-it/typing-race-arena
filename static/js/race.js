@@ -11,15 +11,53 @@
   const socket = window.io ? io({ transports: ['websocket', 'polling'] }) : null;
   let state = null, socketReady = false, locked = false, remaining = 0, countdownTimer = null;
   let submitting = false;
+  let announcedRoundId = null;
   const tokenQueue = [];
   const clientAudio = window.Arena || {
     escape(value) { const el = document.createElement('span'); el.textContent = value ?? ''; return el.innerHTML; },
     formatTime(ms) { return ms == null ? '—' : `${(ms / 1000).toFixed(2)}s`; },
-    tone() {}, sound() {},
+    tone() {}, sound() {}, startMusic() {}, stopMusic() {}, engineRev() {}, celebration() {},
   };
   const escape = (s) => clientAudio.escape(s);
 
   function feedbackText(text, type = '') { feedback.textContent = text; feedback.className = `typing-feedback ${type}`; }
+  function maybeAnnounceWinners() {
+    if (!state?.round || state.round.status !== 'ended') return;
+    const roundId = state.round.id;
+    if (announcedRoundId === roundId) return; // blast exactly once per round
+    announcedRoundId = roundId;
+    const overlay = document.getElementById('winners-overlay');
+    const host = document.getElementById('winners-podium');
+    const note = document.getElementById('winners-note');
+    if (!overlay || !host) return;
+    clientAudio.stopMusic?.();
+    const results = state.round.results || [];
+    const podium = results.filter(r => r.completed).slice(0, 3);
+    const medals = ['🥇', '🥈', '🥉'];
+    const labels = ['1ST', '2ND', '3RD'];
+    host.innerHTML = podium.length ? podium.map((r, i) => {
+      const mine = Number(r.player_id) === Number(page.dataset.playerId);
+      return `<div class="winner-card rank-${i + 1} ${mine ? 'is-me' : ''}"><div class="winner-medal">${medals[i]}</div><div class="winner-place">${labels[i]} PLACE</div><b>${escape(r.name)}${mine ? ' (YOU)' : ''}</b><small>${clientAudio.formatTime(r.completion_ms)} · ${r.mistake_count} mistakes${r.mcq_total ? ` · MCQ ${r.mcq_correct_count || 0}/${r.mcq_total}` : ''}</small></div>`;
+    }).join('') : '<p class="winners-empty">No racers finished this heat — winners are announced when racers cross the finish line.</p>';
+    if (note) note.textContent = podium.length ? '🏆 Official heat winners — congratulations! 🎉' : '';
+    overlay.querySelectorAll('.confetti-piece').forEach(el => el.remove());
+    document.getElementById('stadium-track')?.classList.add('party-mode');
+    if (podium.length) {
+      const colors = ['#ffd166', '#53edff', '#ff6382', '#5df4b4', '#a86cff'];
+      for (let i = 0; i < 42; i++) {
+        const piece = document.createElement('span');
+        piece.className = 'confetti-piece';
+        piece.style.left = `${Math.random() * 100}%`;
+        piece.style.background = colors[i % colors.length];
+        piece.style.animationDelay = `${Math.random() * 0.9}s`;
+        piece.style.animationDuration = `${2.6 + Math.random() * 1.8}s`;
+        overlay.appendChild(piece);
+      }
+      clientAudio.celebration?.(); // party blast: fanfare + air horns + crowd cheer
+      if (podium.some(r => Number(r.player_id) === Number(page.dataset.playerId))) clientAudio.engineRev?.();
+    }
+    overlay.classList.remove('hidden');
+  }
   function canTypeNow() {
     return Boolean(state && state.round?.status === 'active' && !state.my_score?.completed && !state.my_score?.mcq_pending && socketReady);
   }
@@ -108,6 +146,7 @@
     else if (round.status === 'ended') feedbackText('ROUND ENDED BY THE RACE DIRECTOR.', 'error');
     else if (round.status === 'paused') feedbackText('RACE PAUSED BY THE RACE DIRECTOR.');
     if (canType) { keepFocus(); processQueue(); }
+    maybeAnnounceWinners();
   }
   async function refresh() {
     try {
@@ -193,11 +232,20 @@
     socket.on('disconnect', () => { socketReady = false; render(); });
     socket.on('race:countdown', () => { overlay.classList.remove('hidden'); });
     socket.on('race:countdown-tick', packet => { overlay.classList.remove('hidden'); const n = document.getElementById('countdown-number'); if (n) n.textContent = packet.seconds; clientAudio.tone(440 + packet.seconds * 60, .14); });
-    socket.on('race:go', () => { document.getElementById('countdown-number').textContent = 'GO'; clientAudio.tone(900, .35, 'triangle'); setTimeout(() => overlay.classList.add('hidden'), 650); refresh(); });
+    socket.on('race:go', () => { const n = document.getElementById('countdown-number'); if (n) n.textContent = 'GO'; clientAudio.tone(900, .35, 'triangle'); clientAudio.engineRev?.(); clientAudio.startMusic?.(); setTimeout(() => overlay.classList.add('hidden'), 650); refresh(); });
     socket.on('race:progress', packet => { if (packet.player_id !== Number(page.dataset.playerId)) refresh(); });
     socket.on('race:finished', packet => { clientAudio.tone(900, .25, 'triangle'); refresh(); });
     socket.on('race:nitro', packet => { const car = document.querySelector(`.race-car`); if (car) { car.classList.add('nitro'); setTimeout(() => car.classList.remove('nitro'), 1100); } clientAudio.tone(740, .25, 'sawtooth'); });
     socket.on('race:paused', () => refresh()); socket.on('race:resumed', () => refresh()); socket.on('race:timer', () => refresh()); socket.on('round:ended', () => refresh());
   } else feedbackText('Real-time connection library could not be loaded.', 'error');
+  // Music may only start after a user gesture (browser autoplay rules):
+  // first click/keypress while racing kicks the soundtrack off.
+  const startMusicOnGesture = () => { if (canTypeNow()) clientAudio.startMusic?.(); };
+  document.addEventListener('pointerdown', startMusicOnGesture);
+  document.addEventListener('keydown', startMusicOnGesture);
+  document.getElementById('winners-close')?.addEventListener('click', () => {
+    document.getElementById('winners-overlay')?.classList.add('hidden');
+    document.getElementById('stadium-track')?.classList.remove('party-mode');
+  });
   refresh(); window.setInterval(refresh, 2500); window.setInterval(updateTimer, 1000);
 })();
