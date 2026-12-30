@@ -14,7 +14,12 @@
       if (!response.ok) { if (response.status === 401) location.href = '/admin/login'; return; }
       const state = await response.json();
       const connectionEl = document.getElementById('admin-connection');
-      if (connectionEl) connectionEl.textContent = `● LIVE on ${location.host} · updated ${new Date().toLocaleTimeString()} · ${state.participant_count} player(s) registered on THIS server`;
+      if (connectionEl) {
+        const localServer = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+        connectionEl.textContent = `● LIVE on ${location.host} · updated ${new Date().toLocaleTimeString()} · ${state.participant_count} player(s) registered on THIS server` +
+          (localServer ? ' ⚠ LOCALHOST SERVER: this is a separate local database — players on the public Render link will NOT appear here. Open the Render admin link instead.' : '');
+        connectionEl.style.color = localServer ? '#ffd166' : '';
+      }
       document.getElementById('admin-count').textContent = state.participant_count;
       document.getElementById('admin-connected').textContent = state.participants.filter(p => p.connected).length;
       document.getElementById('admin-status').textContent = state.tournament.status.toUpperCase();
