@@ -7,6 +7,17 @@
   const announcement = document.getElementById('announcement');
   const assigned = document.getElementById('assigned-race');
   const socket = window.io ? io({ transports: ['websocket', 'polling'] }) : null;
+  // Race soundtrack runs from the waiting room until the winners ceremony.
+  const soundBtn = document.getElementById('waiting-sound-toggle');
+  soundBtn?.addEventListener('click', () => {
+    const enabled = soundBtn.dataset.enabled !== 'false';
+    soundBtn.dataset.enabled = String(!enabled);
+    window.Arena?.sound(!enabled);
+    soundBtn.textContent = enabled ? 'SOUND OFF' : 'SOUND ON';
+  });
+  const startMusicOnGesture = () => window.Arena?.startMusic?.();
+  document.addEventListener('pointerdown', startMusicOnGesture);
+  document.addEventListener('keydown', startMusicOnGesture);
   socket?.on('connect', () => socket.emit('lobby:join'));
   socket?.on('lobby:presence', refresh);
   async function refresh() {

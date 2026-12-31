@@ -67,3 +67,33 @@
 #stadium-track.party-mode .crowd{animation-duration:.45s}
 @keyframes partyFlash{0%{filter:brightness(1.5) hue-rotate(0deg)}50%{filter:brightness(2) hue-rotate(140deg)}100%{filter:brightness(1.5) hue-rotate(280deg)}}
 @media(max-width:700px){.winners-podium{flex-direction:column;align-items:stretch}.winner-card{max-width:none;min-height:0!important}.winner-medal{font-size:32px}}
+
+/* === Car models: per-type CSS silhouettes + optional picture cars === */
+.race-page .race-car{--car1:#22d3ee;--car2:#2563eb;width:80px;height:30px;border-radius:16px 22px 8px 8px;background:linear-gradient(100deg,var(--car1),var(--car2));box-shadow:0 7px 12px rgba(0,0,0,.55),0 0 14px rgba(83,237,255,.35)}
+.race-page .car-supercar{--car1:#ff5da2;--car2:#ff8a3d;height:26px;border-radius:20px 26px 8px 8px}
+.race-page .car-formula{--car1:#ff4d4d;--car2:#ff8a3d;width:88px;height:24px;border-radius:8px 14px 6px 6px}
+.race-page .car-muscle{--car1:#ffb020;--car2:#b45309;height:32px;border-radius:7px 9px 6px 6px}
+.race-page .car-neon{--car1:#c084fc;--car2:#ff4ecd}
+.race-page .car-classic{--car1:#6ee7b7;--car2:#fef3c7;border-radius:18px 20px 9px 9px}
+.race-page .race-car-window{position:absolute;left:31%;top:4px;width:34%;height:11px;background:linear-gradient(180deg,#d6f4ff,#5d7ea6);clip-path:polygon(18% 0,82% 0,100% 100%,0 100%);border-radius:5px 8px 0 0;z-index:1}
+.race-page .car-muscle .race-car-window{left:25%;width:44%;height:13px;top:3px}
+.race-page .car-formula .race-car-window{left:39%;width:22%;height:9px}
+.race-page .car-supercar .race-car-window{left:35%;width:30%;height:9px;top:3px}
+.race-page .race-car::after{left:-4px;top:-5px;width:8px;height:15px;background:#0b1220;border-radius:2px;transform:rotate(10deg)}
+.race-page .car-formula::after{left:-6px;top:-9px;width:9px;height:22px}
+.race-page .car-muscle::before{left:56%;bottom:auto;top:-5px;width:17px;height:7px;background:#0b1220;border-radius:3px 3px 0 0}
+.race-page .race-wheel{width:14px;height:14px;bottom:-4px;background:conic-gradient(from 0deg,#0b1020 0 38%,#aebdd6 38% 50%,#0b1020 50% 88%,#aebdd6 88% 100%);border:2px solid #111827;animation:wheelSpin .8s linear infinite;z-index:2}
+.race-page .race-wheel.left{left:11px}
+.race-page .race-wheel.right{right:11px}
+.race-page .car-formula .race-wheel{width:17px;height:17px;bottom:-5px}
+@keyframes wheelSpin{to{transform:rotate(360deg)}}
+.race-page .car-neon .race-car-glow{opacity:.8;filter:blur(11px)}
+.mini-car{--car1:#22d3ee;--car2:#2563eb;width:64px;height:22px;background:linear-gradient(100deg,var(--car1),var(--car2))}
+.mini-car.car-supercar{--car1:#ff5da2;--car2:#ff8a3d;height:19px}
+.mini-car.car-formula{--car1:#ff4d4d;--car2:#ff8a3d;width:68px;height:18px}
+.mini-car.car-muscle{--car1:#ffb020;--car2:#b45309;height:24px}
+.mini-car.car-neon{--car1:#c084fc;--car2:#ff4ecd}
+.mini-car.car-classic{--car1:#6ee7b7;--car2:#fef3c7}
+.mini-car:after,.mini-car:before{width:11px;height:11px;bottom:-5px;left:11px;box-shadow:36px 0 #090f20}
+.race-car.car-img,.mini-car.car-img{background-color:transparent;background-size:contain;background-position:center;background-repeat:no-repeat;border-radius:0;box-shadow:none}
+.car-img::before,.car-img::after,.car-img>*{display:none!important}

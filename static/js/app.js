@@ -78,15 +78,43 @@
       music.nextNoteTime += stepDur; music.step++;
     }
   }
+  // Optional real track: if a legally-obtained file exists at
+  // /static/audio/race-theme.mp3 it loops instead of the synthesized beat.
+  const fileMusic = { el: null, checked: false };
+  let mediaAssetsPromise = null;
+  function probeRaceTheme() {
+    if (fileMusic.checked) return Promise.resolve(!!fileMusic.el);
+    if (mediaAssetsPromise) return mediaAssetsPromise.then(() => !!fileMusic.el).catch(() => false);
+    fileMusic.checked = true;
+    return new Promise(res => {
+      const a = new Audio(); a.preload = 'auto'; a.src = '/static/audio/race-theme.mp3';
+      let done = false;
+      const finish = ok => { if (done) return; done = true; if (ok) fileMusic.el = a; res(ok); };
+      const to = setTimeout(() => finish(a.readyState >= 2), 1800);
+      a.addEventListener('canplaythrough', () => { clearTimeout(to); finish(true); }, { once: true });
+      a.addEventListener('error', () => { clearTimeout(to); finish(false); }, { once: true });
+    });
+  }
+  function startSynth(ctx) {
+    music.step = 0; music.nextNoteTime = ctx.currentTime + .06;
+    music.timer = setInterval(musicSchedule, 25);
+  }
   function startMusic() {
     if (music.playing || !audio.enabled) return;
     const ctx = audioCtx(); if (!ctx) return;
-    music.playing = true; music.step = 0; music.nextNoteTime = ctx.currentTime + .06;
-    music.timer = setInterval(musicSchedule, 25);
+    music.playing = true;
+    startSynth(ctx); // instant beat while probing for the real track file
+    probeRaceTheme().then(ok => {
+      if (!ok || !music.playing || !audio.enabled) return;
+      if (music.timer) { clearInterval(music.timer); music.timer = null; }
+      const a = fileMusic.el; a.loop = true; a.volume = .55;
+      a.play().catch(() => { if (music.playing && !music.timer) startSynth(ctx); });
+    });
   }
   function stopMusic() {
     music.playing = false;
     if (music.timer) { clearInterval(music.timer); music.timer = null; }
+    if (fileMusic.el) { try { fileMusic.el.pause(); } catch (_) {} }
   }
   function engineRev() {
     if (!audio.enabled) return;
@@ -133,10 +161,30 @@
     tone,
     startMusic, stopMusic, engineRev, celebration,
     musicPlaying: () => music.playing,
+    musicMode: () => (fileMusic.el && !fileMusic.el.paused ? 'file' : (music.playing ? 'synth' : 'off')),
     celebrationCount: () => music.celebrations,
     formatTime(ms) { return ms == null ? '—' : `${(ms / 1000).toFixed(2)}s`; },
     escape(value) { const el = document.createElement('span'); el.textContent = value ?? ''; return el.innerHTML; }
   };
+  // Car pictures: drop transparent PNG side-profiles at /static/cars/<type>.png
+  // (sports/supercar/formula/muscle/neon/classic) and they replace the CSS cars
+  // everywhere (register picker + race lanes) automatically.
+  window.ArenaCarImages = { confirmed: new Set() };
+  mediaAssetsPromise = fetch('/api/media-assets', { cache: 'no-store' }).then(r => r.json()).then(media => {
+    (media.cars || []).forEach(type => {
+      window.ArenaCarImages.confirmed.add(type);
+      document.querySelectorAll('.car-' + type).forEach(el => {
+        el.classList.add('car-img');
+        el.style.backgroundImage = `url(/static/cars/${type}.png)`;
+      });
+    });
+    if (media.raceTheme) {
+      const a = new Audio('/static/audio/race-theme.mp3');
+      a.preload = 'auto';
+      fileMusic.el = a;
+    }
+    fileMusic.checked = true;
+  }).catch(() => {});
   const count = document.getElementById('participant-count');
   if (count) {
     const refreshCount = () => fetch('/api/public-state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(s => { if (s) count.textContent = s.participant_count; }).catch(() => {});

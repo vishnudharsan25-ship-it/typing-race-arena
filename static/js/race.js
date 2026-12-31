@@ -89,7 +89,10 @@
       const mine = Number(r.player_id) === Number(page.dataset.playerId);
       const pct = Number(r.progress_percent || 0);
       const width = mine && r.completed ? 'calc(100% - 63px)' : `calc(${Math.min(97, pct)}% - 25px)`;
-      return `<div class="lane"><span class="lane-number">${String(index + 1).padStart(2, '0')}</span><div class="lane-road"><span class="road-dashes"></span><div class="race-car car-${escape(r.car || 'neon')}" style="left:${width}"><span class="race-car-window"></span><span class="race-car-glow"></span><i class="race-wheel left"></i><i class="race-wheel right"></i></div></div><div class="lane-info"><b>${escape(r.name)}</b><small>${mine ? `YOU · <span id="my-position">#${index + 1}</span> · ` : ''}${r.completed ? 'FINISHED' : `${r.progress || 0}/${r.total_words || 0}`}</small></div></div>`;
+      const carType = r.car || 'neon';
+      const useCarImg = window.ArenaCarImages?.confirmed.has(carType);
+      const imgStyle = useCarImg ? `;background-image:url(/static/cars/${carType}.png)` : '';
+      return `<div class="lane"><span class="lane-number">${String(index + 1).padStart(2, '0')}</span><div class="lane-road"><span class="road-dashes"></span><div class="race-car car-${escape(carType)}${useCarImg ? ' car-img' : ''}" style="left:${width}${imgStyle}"><span class="race-car-window"></span><span class="race-car-glow"></span><i class="race-wheel left"></i><i class="race-wheel right"></i></div></div><div class="lane-info"><b>${escape(r.name)}</b><small>${mine ? `YOU · <span id="my-position">#${index + 1}</span> · ` : ''}${r.completed ? 'FINISHED' : `${r.progress || 0}/${r.total_words || 0}`}</small></div></div>`;
     }).join('');
   }
   function render() {

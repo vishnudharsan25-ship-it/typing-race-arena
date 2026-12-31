@@ -305,6 +305,15 @@ def create_app(test_config=None):
         results = [row for row in _official_tournament_results(tournament.id) if row.completion_ms is not None]
         return render_template("winners.html", tournament=tournament, winners=results[:3])
 
+    @app.get("/api/media-assets")
+    def media_assets():
+        """Which optional car pictures / race song file exist (avoids 404 probing)."""
+        cars_dir = Path(app.static_folder) / "cars"
+        cars = [t for t in ("sports", "supercar", "formula", "muscle", "neon", "classic")
+                if (cars_dir / f"{t}.png").is_file()]
+        theme = Path(app.static_folder) / "audio" / "race-theme.mp3"
+        return jsonify(cars=cars, raceTheme=theme.is_file())
+
     @app.get("/api/public-state")
     def public_state():
         tournament = _active_tournament()
