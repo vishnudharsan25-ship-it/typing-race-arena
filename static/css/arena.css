@@ -96,7 +96,23 @@
 .mini-car.car-classic{--car1:#6ee7b7;--car2:#fef3c7}
 .mini-car:after,.mini-car:before{width:11px;height:11px;bottom:-5px;left:11px;box-shadow:36px 0 #090f20}
 .race-car.car-img,.mini-car.car-img{background-color:transparent;background-size:contain;background-position:center;background-repeat:no-repeat;border-radius:0;box-shadow:none}
+.race-page .race-car.car-img{width:150px;height:54px;top:10px}
+.mini-car.car-img{width:112px;height:44px}
 .car-img::before,.car-img::after,.car-img>*{display:none!important}
 .custom-words{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .custom-words textarea{width:100%;resize:vertical;background:#0a1120;border:1px solid rgba(136,166,220,.25);border-radius:6px;color:var(--text);font:600 14px var(--font-body);padding:10px 12px;margin-top:6px;outline:none}
 .custom-words textarea:focus{border-color:var(--cyan)}
+
+/* === Center-screen MCQ checkpoint (typing panel hides behind it) === */
+.mcq-overlay{position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;padding:20px;margin:0;background:rgba(3,6,16,.84);backdrop-filter:blur(6px)}
+.mcq-overlay.hidden{display:none!important}
+.mcq-card{width:min(640px,100%);padding:26px;background:linear-gradient(180deg,#1b2742,#0d1526);border:2px solid rgba(255,209,102,.65);border-radius:14px;box-shadow:0 0 50px rgba(255,209,102,.3),0 24px 60px rgba(0,0,0,.6);text-align:center;animation:winnerRise .45s cubic-bezier(.2,.9,.3,1.2)}
+.mcq-card h3{font-size:clamp(18px,2.6vw,24px);line-height:1.4;margin:12px 0 18px;color:#fff}
+.mcq-card .mcq-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mcq-card .mcq-options button{background:#202e4a;color:#fff;border:1px solid rgba(136,166,220,.35);border-radius:8px;padding:13px 12px;font:600 15px var(--font-body);cursor:pointer;transition:.15s}
+.mcq-card .mcq-options button:hover:not(:disabled){border-color:#ffd166;background:rgba(255,209,102,.12)}
+.mcq-card .mcq-options button:disabled{opacity:.55;cursor:wait}
+.mcq-note{color:var(--muted);margin:14px 0 0;font-size:13px}
+.race-page.mcq-open .typing-panel{opacity:.12;pointer-events:none;filter:saturate(.3)}
+.race-page.mcq-open .track-wrap{opacity:.4}
+@media(max-width:700px){.mcq-card .mcq-options{grid-template-columns:1fr}}

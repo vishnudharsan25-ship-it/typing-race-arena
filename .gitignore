@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 instance/secret_key
 database/*.db
+
+# Personal music file (supplied by owner, not redistributed via git)
+static/audio/race-theme.mp3

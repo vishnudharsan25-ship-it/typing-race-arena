@@ -126,6 +126,7 @@
     const panel = document.getElementById('mcq-panel');
     if (currentMcq) {
       panel.classList.remove('hidden');
+      page.classList.add('mcq-open'); // hide/dim the typing panel behind the center MCQ
       const mcqKey = `${currentMcq.index}|${currentMcq.question}|${(currentMcq.options || []).join('|')}`;
       if (panel.dataset.mcqKey !== mcqKey) {
         panel.dataset.mcqKey = mcqKey;
@@ -140,7 +141,7 @@
           });
         }));
       }
-    } else { panel.classList.add('hidden'); delete panel.dataset.mcqKey; }
+    } else { panel.classList.add('hidden'); delete panel.dataset.mcqKey; page.classList.remove('mcq-open'); }
     const canType = round.status === 'active' && !me.completed && !me.mcq_pending && socketReady;
     // Textarea stays enabled/focused during the server round-trip (tokens typed
     // ahead are queued) — disabling it here is what used to steal the cursor.
