@@ -43,6 +43,7 @@ class Config:
     TEST_ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
     TEST_ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
     RACE_WORD_COUNT = 40
+    ADVANCE_PER_STAGE = int(os.environ.get("ADVANCE_PER_STAGE", "10"))
     CORRECT_POINTS = 10
     INCORRECT_PENALTY = 5
     # Coding MCQ checkpoints are part of the race by default (opt out with ENABLE_RACE_MCQS=0).

@@ -5,7 +5,7 @@ import time
 import pytest
 
 from extensions import db, socketio
-from models import McqAttempt, Player, PlayerScore, RaceRound, Tournament, TypingAttempt
+from models import McqAttempt, Player, PlayerScore, RaceGroup, RaceRound, Tournament, TypingAttempt
 
 
 def _register(app, name, car="neon"):
@@ -275,3 +275,79 @@ def test_full_race_typing_mcq_penalties_and_performance(app):
     # Leaderboard ordering data: completed Alice ahead of incomplete Bob.
     ordered = public["groups"][0]["round"]["results"]
     assert ordered[0]["name"] == "AliceTester"
+
+
+def test_custom_stage_words_are_used_in_challenge(app):
+    player = _register(app, "WordTester")
+    admin = _admin_client(app)
+    saved = admin.post("/api/admin/action", json={
+        "action": "save_stage_words", "stage": "practice",
+        "text": "alpha bravo charlie delta",
+    })
+    assert saved.status_code == 200, saved.get_json()
+    assert saved.get_json()["word_count"] == 4
+    created = admin.post("/api/admin/action", json={
+        "action": "start_practice", "group_size": 1, "timer_seconds": 120,
+    })
+    assert created.status_code == 200, created.get_json()
+    with app.app_context():
+        race = RaceRound.query.first()
+        challenge = json.loads(race.challenge_json)
+        assert challenge[:6] == ["alpha", "bravo", "charlie", "delta", "alpha", "bravo"]
+        group_id = race.group_id
+    state = player.get(f"/api/player-state/{group_id}").get_json()
+    assert state["round"]["challenge"][:4] == ["alpha", "bravo", "charlie", "delta"]
+
+
+def test_auto_progression_semi_final_and_elimination(app):
+    alice = _register(app, "AlSemi", "neon")
+    bob = _register(app, "BobSemi", "sports")
+    carol = _register(app, "CarSemi", "formula")
+    admin = _admin_client(app)
+    resp = admin.post("/api/admin/action", json={
+        "action": "create_groups", "stage": "qualifying", "group_size": 5, "timer_seconds": 300,
+    })
+    assert resp.status_code == 200, resp.get_json()
+    with app.app_context():
+        race = RaceRound.query.first()
+        group_id, round_id = race.group_id, race.id
+    assert admin.post("/api/admin/action", json={"action": "start_round", "round_id": round_id}).status_code == 200
+    _wait_active(app, round_id)
+
+    # Carol starts but never finishes; Alice and Bob complete the challenge.
+    carol_sio = socketio.test_client(app, flask_test_client=carol)
+    try:
+        carol_sio.emit("race:join", {"group_id": group_id}, callback=True)
+        st = carol.get(f"/api/player-state/{group_id}").get_json()
+        for _ in range(2):
+            out = carol_sio.emit("race:submit", {"group_id": group_id, "word": st["round"]["challenge"][st["my_score"]["progress"]]}, callback=True)
+            assert out.get("ok"), out
+            st = carol.get(f"/api/player-state/{group_id}").get_json()
+    finally:
+        carol_sio.disconnect()
+    _play(app, alice, group_id, round_id, wrong_at_progress=-1, mcq_mode={})
+    _play(app, bob, group_id, round_id, wrong_at_progress=-1, mcq_mode={})
+
+    # Admin ends the heat -> semi-final must be auto-created for finishers only,
+    # still waiting for the admin's START permission.
+    ended = admin.post("/api/admin/action", json={"action": "end_round", "round_id": round_id})
+    assert ended.status_code == 200, ended.get_json()
+    with app.app_context():
+        semi = RaceRound.query.join(RaceGroup).filter(RaceGroup.stage == "semi-final").first()
+        assert semi is not None and semi.status == "waiting"
+        semi_group = db.session.get(RaceGroup, semi.group_id)
+        assert {p.name for p in semi_group.players} == {"AlSemi", "BobSemi"}
+        semi_round_id = semi.id
+
+    alice_waiting = alice.get("/api/waiting-state").get_json()
+    assert alice_waiting["eliminated"] is False
+    assert alice_waiting["group_id"] == semi_group.id and alice_waiting["round_status"] == "waiting"
+    carol_waiting = carol.get("/api/waiting-state").get_json()
+    assert carol_waiting["eliminated"] is True and carol_waiting["next_stage"] == "semi-final"
+
+    # Admin permission starts it (5s countdown -> active).
+    started = admin.post("/api/admin/action", json={"action": "start_round", "round_id": semi_round_id})
+    assert started.status_code == 200, started.get_json()
+    with app.app_context():
+        assert db.session.get(RaceRound, semi_round_id).status == "countdown"
+    _wait_active(app, semi_round_id)

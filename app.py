@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -8,7 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import click
-from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_socketio import emit, join_room
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -20,7 +21,7 @@ from game.ranking import rank_results
 from game.scoring import accuracy as calc_accuracy, apply_typing_result, wpm as calc_wpm
 from game.tournament import qualify, split_groups
 from game.typing_engine import is_correct, make_challenge, normalize_submission
-from models import Admin, GroupPlayer, McqAttempt, Player, PlayerScore, RaceGroup, RaceRound, Tournament, TournamentResult, TypingAttempt
+from models import Admin, GroupPlayer, McqAttempt, Player, PlayerScore, RaceGroup, RaceRound, StageWords, Tournament, TournamentResult, TypingAttempt
 
 CAR_CHOICES = {
     "sports": "Apex GT", "supercar": "Vortex X", "formula": "Formula Nova",
@@ -28,6 +29,41 @@ CAR_CHOICES = {
 }
 VALID_STAGES = {"practice", "qualifying", "semi-final", "final", "grand-finale"}
 STAGE_TIMERS = {"practice": 120, "qualifying": 180, "semi-final": 240, "final": 300, "grand-finale": 300}
+STAGE_PROGRESSION = {"practice": "qualifying", "qualifying": "semi-final", "semi-final": "grand-finale"}
+
+
+def _parse_words(text_or_list):
+    """Parse admin-entered words (text split on whitespace/commas, or a list)."""
+    if isinstance(text_or_list, (list, tuple)):
+        raw = [str(item) for item in text_or_list]
+    else:
+        raw = re.split(r"[\s,;]+", str(text_or_list or ""))
+    words, seen = [], set()
+    for token in raw:
+        token = token.strip()
+        if not token or len(token) > 30 or token in seen:
+            continue
+        seen.add(token)
+        words.append(token)
+        if len(words) >= 200:
+            break
+    return words
+
+
+def _challenge_for_stage(tournament_id, stage, number, custom_words=None):
+    """Admin custom words for the stage if saved/given, else the built-in list."""
+    count = int(current_app.config.get("RACE_WORD_COUNT", 40))
+    words = list(custom_words or [])
+    if not words:
+        row = StageWords.query.filter_by(tournament_id=tournament_id, stage=stage).first()
+        if row:
+            try:
+                words = json.loads(row.words_json or "[]")
+            except Exception:
+                words = []
+    if words:
+        return [words[i % len(words)] for i in range(count)]
+    return make_challenge(count, seed=f"{tournament_id}:{stage}:{number}")
 
 
 def _normalized(value):
@@ -109,6 +145,63 @@ def _official_tournament_results(tournament_id):
     return []
 
 
+def _auto_create_next_stage(tournament_id, stage, stage_results):
+    """Auto-build the next stage once EVERY group of `stage` has ended.
+
+    Top ADVANCE_PER_STAGE completed racers advance; the new groups wait for an
+    explicit admin START (permission-gated, 5-second countdown). Returns the
+    created round ids (empty when nothing was created).
+    """
+    next_stage = STAGE_PROGRESSION.get(stage)
+    if not next_stage:
+        return []
+    if RaceGroup.query.filter_by(tournament_id=tournament_id, stage=next_stage).first():
+        return []
+    stage_groups = RaceGroup.query.filter_by(tournament_id=tournament_id, stage=stage).all()
+    if not stage_groups or any(
+        (_latest_round(g.id) is None or _latest_round(g.id).status != "ended") for g in stage_groups
+    ):
+        return []
+    try:
+        advance_count = int(current_app.config.get("ADVANCE_PER_STAGE", 10))
+    except (TypeError, ValueError):
+        advance_count = 10
+    selected_ids = [r["player_id"] for r in stage_results if r.get("completed")][:advance_count]
+    selected = [p for p in (db.session.get(Player, pid) for pid in selected_ids) if p]
+    if len(selected) < 2:
+        return []
+    try:
+        group_size = int(current_app.config.get("DEFAULT_GROUP_SIZE", 5))
+    except (TypeError, ValueError):
+        group_size = 5
+    timer = STAGE_TIMERS.get(next_stage, 180)
+    created = []
+    for number, members in enumerate(split_groups(selected, group_size), start=1):
+        group = RaceGroup(tournament_id=tournament_id, stage=next_stage, group_number=number, status="waiting")
+        group.players = members
+        db.session.add(group)
+        db.session.flush()
+        race_round = RaceRound(
+            group_id=group.id, stage=next_stage, status="waiting", timer_seconds=timer,
+            challenge_json=json.dumps(_challenge_for_stage(tournament_id, next_stage, number)),
+            mcq_json=json.dumps(make_mcqs(5, seed=f"{tournament_id}:{next_stage}:{number}"))
+            if current_app.config.get("ENABLE_RACE_MCQS", False) else [],
+        )
+        db.session.add(race_round)
+        db.session.flush()
+        created.append(race_round.id)
+        for member in members:
+            db.session.add(PlayerScore(player_id=member.id, round_id=race_round.id, group_id=group.id))
+    tournament = db.session.get(Tournament, tournament_id)
+    if tournament:
+        tournament.status = "ready"
+        tournament.announcement = (
+            f"{next_stage.replace('-', ' ').title()} created for {len(selected)} selected racers. "
+            "Waiting for the race director to start it."
+        )
+    return created
+
+
 def _expire_round(round_obj):
     if round_obj.status not in {"active", "paused", "countdown"}:
         return
@@ -148,6 +241,7 @@ def _expire_round(round_obj):
                 mistakes=result["mistake_count"], completion_ms=result["completion_ms"],
                 accuracy=result["accuracy"], wpm=result["wpm"], stage=round_obj.stage,
             ))
+        _auto_create_next_stage(tournament_id, round_obj.stage, stage_results)
     db.session.commit()
     socketio.emit("round:ended", {"round_id": round_obj.id, "results": final_results}, to=f"group_{round_obj.group_id}")
 
@@ -330,9 +424,15 @@ def create_app(test_config=None):
             })
         players = Player.query.filter_by(tournament_id=tournament.id).order_by(Player.created_at).all()
         other_count = Player.query.filter(Player.tournament_id != tournament.id).count()
+        stage_words = {}
+        for row in StageWords.query.filter_by(tournament_id=tournament.id).all():
+            try:
+                stage_words[row.stage] = json.loads(row.words_json or "[]")
+            except Exception:
+                stage_words[row.stage] = []
         return jsonify({"tournament": {"id": tournament.id, "name": tournament.name, "mode": tournament.mode, "status": tournament.status, "registration_open": tournament.registration_open, "announcement": tournament.announcement},
                         "participant_count": len(players), "participants": [{"name": p.name, "car": p.car, "connected": p.connected} for p in players],
-                        "other_participant_count": other_count, "groups": result_groups})
+                        "other_participant_count": other_count, "stage_words": stage_words, "groups": result_groups})
 
     @app.get("/api/player-state/<int:group_id>")
     def player_state(group_id):
@@ -397,6 +497,21 @@ def create_app(test_config=None):
             tournament.announcement = ""
         elif action == "announce":
             tournament.announcement = str(payload.get("message", ""))[:500]
+        elif action == "save_stage_words":
+            stage = payload.get("stage", "practice")
+            if stage not in VALID_STAGES:
+                return {"error": "Invalid stage."}, 400
+            words = _parse_words(payload.get("text") or payload.get("words_text") or payload.get("words") or "")
+            if not words:
+                return {"error": "Type at least one word for this stage."}, 400
+            row = StageWords.query.filter_by(tournament_id=tournament.id, stage=stage).first()
+            if row is None:
+                row = StageWords(tournament_id=tournament.id, stage=stage, words_json=json.dumps(words))
+                db.session.add(row)
+            else:
+                row.words_json = json.dumps(words)
+            db.session.commit()
+            return {"ok": True, "stage": stage, "word_count": len(words)}, 200
         elif action in {"create_groups", "start_practice"}:
             players = Player.query.filter_by(tournament_id=tournament.id).order_by(Player.id).all()
             is_practice = action == "start_practice" or payload.get("stage") == "practice"
@@ -417,13 +532,23 @@ def create_app(test_config=None):
                 group_sets = split_groups(players, size, allow_singletons=is_practice)
             except ValueError as error:
                 return {"error": str(error)}, 400
+            # Words typed in the admin box for this creation win; otherwise the
+            # stage's saved words; otherwise the built-in word list.
+            custom_words = _parse_words(payload.get("words_text") or payload.get("text") or payload.get("words") or "") or None
+            if custom_words:
+                row = StageWords.query.filter_by(tournament_id=tournament.id, stage=stage).first()
+                if row is None:
+                    db.session.add(StageWords(tournament_id=tournament.id, stage=stage, words_json=json.dumps(custom_words)))
+                else:
+                    row.words_json = json.dumps(custom_words)
+                db.session.flush()
             group_offset = RaceGroup.query.filter_by(tournament_id=tournament.id, stage=stage).count()
             for number, members in enumerate(group_sets, start=group_offset + 1):
                 group = RaceGroup(tournament_id=tournament.id, stage=stage, group_number=number, status="waiting")
                 group.players = members
                 db.session.add(group)
                 db.session.flush()
-                challenge = make_challenge(app.config["RACE_WORD_COUNT"], seed=f"{tournament.id}:{stage}:{number}")
+                challenge = _challenge_for_stage(tournament.id, stage, number, custom_words=custom_words)
                 mcqs = make_mcqs(5, seed=f"{tournament.id}:{stage}:{number}") if app.config.get("ENABLE_RACE_MCQS", False) else []
                 race_round = RaceRound(group_id=group.id, stage=stage, status="waiting", timer_seconds=timer, challenge_json=json.dumps(challenge), mcq_json=json.dumps(mcqs))
                 db.session.add(race_round)
@@ -464,9 +589,9 @@ def create_app(test_config=None):
                 score.score = score.penalty_points = score.streak = score.nitro_uses = 0
                 score.mcq_current_index = score.mcq_correct_count = score.mcq_wrong_count = 0
             db.session.commit()
-            socketio.emit("race:countdown", {"seconds": 3, "round_id": race_round.id}, to=f"group_{group.id}")
+            socketio.emit("race:countdown", {"seconds": 5, "round_id": race_round.id}, to=f"group_{group.id}")
             def begin_round(round_id):
-                for seconds in (3, 2, 1):
+                for seconds in (5, 4, 3, 2, 1):
                     socketio.emit("race:countdown-tick", {"seconds": seconds, "round_id": round_id}, to=f"group_{group.id}")
                     socketio.sleep(1)
                 with app.app_context():
@@ -556,7 +681,7 @@ def create_app(test_config=None):
                 db.session.flush()
                 race_round = RaceRound(
                     group_id=group.id, stage=stage, status="waiting", timer_seconds=timer,
-                    challenge_json=json.dumps(make_challenge(app.config["RACE_WORD_COUNT"], seed=f"{tournament.id}:{stage}:{number}")),
+                    challenge_json=json.dumps(_challenge_for_stage(tournament.id, stage, number)),
                     mcq_json=json.dumps(make_mcqs(5, seed=f"{tournament.id}:{stage}:{number}") if app.config.get("ENABLE_RACE_MCQS", False) else []),
                 )
                 db.session.add(race_round)
@@ -633,8 +758,28 @@ def create_app(test_config=None):
         assigned_group = next((group for group in ordered_groups if _latest_round(group.id) and _latest_round(group.id).status not in {"ended"}), None)
         if assigned_group is None and ordered_groups:
             assigned_group = ordered_groups[0] if _latest_round(ordered_groups[0].id) else None
+        # Elimination: the player's latest stage ended, the next stage was
+        # auto-created, but this player was not selected into it.
+        eliminated = False
+        next_stage = None
+        for past_group in ordered_groups:
+            past_round = _latest_round(past_group.id)
+            if not past_round or past_round.status != "ended":
+                continue
+            candidate = STAGE_PROGRESSION.get(past_round.stage)
+            if not candidate:
+                break
+            next_groups = RaceGroup.query.filter_by(tournament_id=tournament.id, stage=candidate).all()
+            if not next_groups:
+                break
+            if any(player in ng.players for ng in next_groups):
+                break
+            eliminated = True
+            next_stage = candidate
+            break
         return jsonify({"participant_count": len(all_players), "participants": [{"name": p.name, "car": p.car, "connected": p.connected} for p in all_players],
                         "tournament_status": tournament.status, "registration_open": tournament.registration_open, "announcement": tournament.announcement,
+                        "eliminated": eliminated, "next_stage": next_stage,
                         "group_id": assigned_group.id if assigned_group else None, "round_status": _latest_round(assigned_group.id).status if assigned_group else None})
 
     @app.get("/api/leaderboard")

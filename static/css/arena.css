@@ -97,3 +97,6 @@
 .mini-car:after,.mini-car:before{width:11px;height:11px;bottom:-5px;left:11px;box-shadow:36px 0 #090f20}
 .race-car.car-img,.mini-car.car-img{background-color:transparent;background-size:contain;background-position:center;background-repeat:no-repeat;border-radius:0;box-shadow:none}
 .car-img::before,.car-img::after,.car-img>*{display:none!important}
+.custom-words{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.custom-words textarea{width:100%;resize:vertical;background:#0a1120;border:1px solid rgba(136,166,220,.25);border-radius:6px;color:var(--text);font:600 14px var(--font-body);padding:10px 12px;margin-top:6px;outline:none}
+.custom-words textarea:focus{border-color:var(--cyan)}

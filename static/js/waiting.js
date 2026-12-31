@@ -18,6 +18,7 @@
   const startMusicOnGesture = () => window.Arena?.startMusic?.();
   document.addEventListener('pointerdown', startMusicOnGesture);
   document.addEventListener('keydown', startMusicOnGesture);
+  let eliminationRedirected = false;
   socket?.on('connect', () => socket.emit('lobby:join'));
   socket?.on('lobby:presence', refresh);
   async function refresh() {
@@ -33,7 +34,16 @@
       // Show the race entry as soon as a heat is assigned (even while the round is
       // still "waiting" for the director to start it), so players are never stuck
       // with no way into their race page.
-      if (state.group_id) {
+      if (state.eliminated) {
+        // Not selected for the auto-created next stage: reject to the dashboard.
+        const stageLabel = String(state.next_stage || 'next round').replaceAll('-', ' ').toUpperCase();
+        assigned.classList.remove('hidden');
+        assigned.innerHTML = `<b>NOT SELECTED FOR THE ${stageLabel}.</b><p>Your run in the previous round has ended and the next stage moves on without you. Taking you back to the dashboard…</p><a class="button primary" href="/">GO TO DASHBOARD ↗</a>`;
+        if (!eliminationRedirected) {
+          eliminationRedirected = true;
+          setTimeout(() => { location.href = '/'; }, 6000);
+        }
+      } else if (state.group_id) {
         const statusText = {
           waiting: ['YOUR HEAT IS ASSIGNED.', 'You are on the grid. Enter the track and stand by — typing starts when the race director starts your heat.'],
           countdown: ['YOUR HEAT IS STARTING.', 'Join your assigned group now. The synchronized start is controlled by the race director.'],

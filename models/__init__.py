@@ -108,6 +108,15 @@ class McqAttempt(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
+class StageWords(db.Model):
+    """Admin-entered custom words for one tournament stage (practice/qualifying/...)."""
+    id = db.Column(db.Integer, primary_key=True)
+    tournament_id = db.Column(db.Integer, db.ForeignKey("tournament.id"), nullable=False)
+    stage = db.Column(db.String(24), nullable=False)
+    words_json = db.Column(db.Text, nullable=False, default="[]")
+    __table_args__ = (db.UniqueConstraint("tournament_id", "stage", name="uq_tournament_stage_words"),)
+
+
 class TournamentResult(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     tournament_id = db.Column(db.Integer, db.ForeignKey("tournament.id"), nullable=False)

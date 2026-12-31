@@ -54,6 +54,12 @@
       payload.stage = document.getElementById('stage').value;
       payload.group_size = Number(document.getElementById('group-size').value);
       payload.timer_seconds = Number(document.getElementById('timer-seconds').value);
+      const customWords = document.getElementById('custom-words')?.value.trim();
+      if (customWords) payload.words_text = customWords;
+    }
+    if (action === 'save_stage_words') {
+      payload.stage = document.getElementById('stage').value;
+      payload.text = document.getElementById('custom-words').value;
     }
     if (action === 'approve_qualification') payload.next_stage = document.getElementById('next-stage').value;
     if (action === 'create_tournament') payload.mode = button.dataset.mode;
@@ -75,6 +81,7 @@
       const data = await response.json();
       if (!response.ok || data.error) { notify(data.error || 'The action could not be completed.', true); return; }
       if (data.qualified) notify(`Qualification review: ${data.qualified.map(p => p.name).join(', ') || 'No completed racers qualified.'}`);
+      else if (action === 'save_stage_words') notify(`Saved ${data.word_count} custom word(s) for ${String(data.stage).replaceAll('-', ' ').toUpperCase()} — races created in this stage will use them.`);
       else if (action === 'announce_winners') notify('Champions announced. Open /winners to view the podium.');
       else notify(`${action.replaceAll('_', ' ').toUpperCase()} complete.`);
       const createdRoundId = Array.isArray(data.round_ids) ? data.round_ids[data.round_ids.length - 1] : null;
@@ -90,6 +97,13 @@
     try { const response = await fetch('/api/admin/action', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reset_tournament',confirm:'RESET'})}); const data = await response.json(); if (!response.ok) notify(data.error || 'Reset failed.', true); else { notify('Tournament reset.'); await refresh(); } } catch (_) { notify('Reset failed.', true); }
   });
   document.getElementById('cancel-reset').addEventListener('click', () => { pendingReset = false; resetModal.classList.add('hidden'); });
+  document.getElementById('stage')?.addEventListener('change', async (event) => {
+    try {
+      const state = await fetch('/api/public-state', { cache: 'no-store' }).then(r => r.json());
+      const box = document.getElementById('custom-words');
+      if (box) box.value = (state.stage_words?.[event.target.value] || []).join(' ');
+    } catch (_) { /* keep whatever is typed */ }
+  });
   document.getElementById('admin-refresh')?.addEventListener('click', () => refresh());
   refresh(); window.setInterval(refresh, 2500);
 })();
